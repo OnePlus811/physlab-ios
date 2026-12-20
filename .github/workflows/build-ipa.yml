@@ -1,0 +1,33 @@
+name: build-ipa
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile app
+        run: |
+          set -e
+          mkdir -p build/Payload/App.app
+          xcrun -sdk iphoneos swiftc -target arm64-apple-ios15.0 -O Sources/main.swift -o build/Payload/App.app/App
+          cp Resources/Info.plist build/Payload/App.app/Info.plist
+          plutil -convert binary1 build/Payload/App.app/Info.plist
+          codesign --force --sign - build/Payload/App.app
+          cd build && zip -qry ../physlab.ipa Payload && cd ..
+          ls -l physlab.ipa
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete v1 --yes --cleanup-tag || true
+          gh release create v1 physlab.ipa --title "电学实验台 iOS v1" --notes "WKWebView 壳，ad-hoc 签名，用爱思助手 Apple ID 签名后安装"
